@@ -161,20 +161,27 @@ int CustomFakelag::GetMaxClients() const
 
 bool CustomFakelag::SDK_OnLoad(char* error, size_t maxlen, bool late)
 {
-	char conf_error[255];
-	if (!gameconfs->LoadGameConfigFile("custom_fakelag.games", &g_pGameConf, &conf_error[0], sizeof(conf_error)))
+#ifdef _WIN32
+	constexpr char context[] = "windows, engine";
+#else
+	constexpr char context[] = "linux, engine";
+#endif
+	char conf_error[255]{};
+	if (!gameconfs->LoadGameConfigFile("custom_fakelag.games", &g_pGameConf, conf_error, sizeof(conf_error)))
 	{
+		META_CONPRINTF("[Custom-Fakelag] Could not load gamedata/custom_fakelag.games.txt: %s\n", conf_error);
 		if (error)
-		{
-			ke::SafeSprintf(error, maxlen, "Could not read custom_fakelag.games: %s", &conf_error[0]);
-		}
+			ke::SafeSprintf(error, maxlen, "Could not load gamedata/custom_fakelag.games.txt: %s", conf_error);
+		CloseGameConfig();
 		return false;
 	}
 
 	double* pNetTime = nullptr;
 	if (!g_pGameConf->GetAddress("net_time", reinterpret_cast<void**>(&pNetTime)) || pNetTime == nullptr) {
+		constexpr char diagnostic[] = "custom_fakelag.games.txt Addresses \"net_time\" [%s]: could not resolve the address; check its signature and offsets";
+		META_CONPRINTF("[Custom-Fakelag] custom_fakelag.games.txt Addresses \"net_time\" [%s]: could not resolve the address; check its signature and offsets\n", context);
+		ke::SafeSprintf(error, maxlen, diagnostic, context);
 		CloseGameConfig();
-		ke::SafeSprintf(error, maxlen, "Could not find net_time address in memory");
 		return false;
 	}
 
@@ -184,9 +191,11 @@ bool CustomFakelag::SDK_OnLoad(char* error, size_t maxlen, bool late)
 	// Initialize Detour System.
 	CDetourManager::Init(g_pSM->GetScriptingEngine(), g_pGameConf);
 
-	if (!LagDetour_Init(m_LagManager, pNetTime)) {
+	const char* lagFailure = nullptr;
+	if (!LagDetour_Init(m_LagManager, pNetTime, &lagFailure)) {
+		ke::SafeSprintf(error, maxlen, "custom_fakelag.games.txt Signatures \"NET_LagPacket\" [%s]: %s", context, lagFailure);
+		META_CONPRINTF("[Custom-Fakelag] %s\n", error);
 		ReleaseResources();
-		ke::SafeSprintf(error, maxlen, "Could not detour Net_LagPacket.");
 		return false;
 	}
 

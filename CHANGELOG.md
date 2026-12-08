@@ -32,6 +32,8 @@ Consulta la [guía de instalación](README.md#instalación).
 
 ### Corregido
 
+- **Diagnóstico.** La consola identifica qué entrada de gamedata impidió cargar
+  la extensión, con mensajes para el reloj del motor y la firma del detour.
 - **Balance:** los informes muestran los perfiles efectivos después de que un
   forward modifique o vete el cambio. Un veto cancela la operación sin notificar
   éxito ni provocar un error nativo.
