@@ -148,6 +148,11 @@ void LagDetour_ClearPacketLossState()
 	}
 }
 
+void LagDetour_ClearPacketLossState(SessionId session)
+{
+    if (s_LagPacketPolicy) s_LagPacketPolicy->ClearSession(session);
+}
+
 void LagDetour_ClearAll()
 {
     if (s_LagSystem) s_LagSystem->ClearAll();
@@ -156,7 +161,7 @@ void LagDetour_ClearAll()
 void LagDetour_ClearSession(SessionId session)
 {
     if (s_LagSystem) s_LagSystem->ClearSession(session);
-    if (s_LagPacketPolicy) s_LagPacketPolicy->ClearSession(session);
+    LagDetour_ClearPacketLossState(session);
 }
 
 #ifdef CUSTOM_FAKELAG_ENGINE_HARNESS

@@ -11,6 +11,7 @@ bool LagDetour_Disable();
 bool LagDetour_IsEnabled();
 bool LagDetour_Shutdown();
 void LagDetour_ClearPacketLossState();
+void LagDetour_ClearPacketLossState(SessionId session);
 
 #endif // _INCLUDE_CUSTOM_FAKELAG_LAGPACKET_DETOUR_H_
 

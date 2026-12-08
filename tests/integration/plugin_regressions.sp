@@ -17,6 +17,8 @@
 #include <player_fakelag>
 
 stock FeatureStatus RealFeatureStatus(FeatureType type, const char[] name) { return GetFeatureStatus(type, name); }
+stock float RealEngineTime() { return GetEngineTime(); }
+#define GetEngineTime MockEngineTime
 #define GetFeatureStatus MockFeatureStatus
 #define CancelBuiltinVote MockCancelVote
 #define CreateBuiltinVote MockCreateVote
@@ -74,6 +76,8 @@ CFakeLagNetworkProfile g_TestProfiles[MAXPLAYERS + 1];
 int g_TestSession[4] = {0, 101, 102, 103};
 int g_TestClientCount = 2;
 float g_TestBasePing[4] = {0.0, 30.0, 80.0, 10.0};
+float g_TestEngineTime = -1.0;
+float g_TestReportedLag = -1.0;
 int g_TestForwardClient;
 ConsolePanel g_TestLastPanel;
 int g_TestRenders;
@@ -182,10 +186,12 @@ stock int MockAccount(int client, bool validate = true) {
 }
 stock L4DTeam MockL4DTeam(int client) { return view_as<L4DTeam>(MockTeam(client)); }
 stock int MockTeam(int client) { return client > 0 && client <= g_TestClientCount ? g_TestTeam[client] : 0; }
+stock float MockEngineTime() { return g_TestEngineTime >= 0.0 ? g_TestEngineTime : RealEngineTime(); }
 stock float MockPing(int client, NetFlow flow) {
 #pragma unused flow
 	g_TestReads++;
-	return g_TestBasePing[client] / 1000.0 + g_TestProfiles[client].lagMs / 1000.0;
+	float reportedLag = g_TestReportedLag >= 0.0 ? g_TestReportedLag : g_TestProfiles[client].lagMs;
+	return (g_TestBasePing[client] + reportedLag) / 1000.0;
 }
 stock bool MockInfo(int client, const char[] key, char[] out, int len) { strcopy(out, len, "60"); return client > 0 && key[0] != '\0'; }
 stock bool MockBlocked() { return g_TestBlocked; }
@@ -429,8 +435,40 @@ public void TestAfterSnapshotClear(any data)
 	Check(!MockHas(1) && g_PlayerLatencyByAccountId.Size == 0 && FakelagApplyNetworkProfile(1, FakelagBuildNetworkProfile(10.0, 1), p) == FakelagProfile_Unavailable, "L01 L02 blocked policy consumer");
 	g_TestBlocked = false; CFakeLag_OnLanPolicyChanged(false); FakelagRestoreClientLatencyIfEligible(1);
 	Check(!MockHas(1), "L05 unblock no old restoration");
+	TestPingAfterLagChange();
 	PrintToServer("[plugin_test] COMPLETE checks=%d", g_TestChecks);
 }
+
+void TestPingAfterLagChange()
+{
+	ResetCase();
+	g_TestEngineTime = 100.0;
+	FakelagSampleClientLatency(1);
+	MockSet(1, 80.0, 0);
+	g_TestReportedLag = 0.0;
+	FakelagSampleClientLatency(1);
+	Check(g_ClientLatencySampleCount[1] == 0 && FloatAbs(FakelagGetClientAveragePingRawMs(1) - 30.0) < 0.01,
+		"balance retains the base ping while the engine reports the previous lag");
+
+	g_TestEngineTime += FakelagGetSamplingInterval();
+	MockSet(1, 40.0, 0);
+	Check(FloatAbs(FakelagGetClientAveragePingRawMs(1) - 30.0) < 0.01,
+		"a second edit preserves the original estimate during resampling");
+	g_TestEngineTime = g_ClientResumePingSamplingAt[1];
+	g_TestReportedLag = -1.0;
+	g_TestBasePing[1] = 45.0;
+	FakelagSampleClientLatency(1);
+	Check(g_ClientLatencySampleCount[1] == 1 && FloatAbs(FakelagGetClientAveragePingRawMs(1) - 45.0) < 0.01,
+		"sampling resumes with the settled engine estimate");
+
+	MockSet(1, 20.0, 0);
+	OnClientDisconnect(1);
+	Check(!g_ClientHasBasePing[1] && g_ClientResumePingSamplingAt[1] == 0.0,
+		"disconnect discards the previous slot's sampling state");
+	g_TestEngineTime = -1.0;
+	ResetCase();
+}
+
 public Action SamplingCommand(int args)
 {
 	Handle previous = g_LatencySamplingTimer;

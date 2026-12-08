@@ -164,7 +164,13 @@ public:
 class Events : public IPlayerLagManagerEvents {
 public:
     int errors = 0;
-    void OnSessionInvalidated(SessionId session) override { if (activeQueue) activeQueue->ClearSession(session); }
+    void OnSessionInvalidated(SessionId session) override {
+        if (activeQueue) activeQueue->ClearSession(session);
+        OnSessionLossChanged(session);
+    }
+    void OnSessionLossChanged(SessionId session) override {
+        if (activePacketPolicy) activePacketPolicy->ClearSession(session);
+    }
     void OnClientNetAdrResolutionFailed(int) override { ++errors; }
     void OnPlayerLagChanged(int, const dumb_netadr_t&, float) override {}
 };
@@ -230,7 +236,23 @@ void TestProfilesResetReconnectAndFailures()
     resolver.works = true; registry.connected = true;
     Expect(ProfileChangeSucceeded(service.SetPlayerProfile(1, 100, 0)) && !(manager.GetSession(address) == first), "reconnect gets a fresh generation");
     queue.LagPacket(&packet.packet, Milliseconds(100), manager.GetSession(address));
-    Expect(ProfileChangeSucceeded(service.SetPlayerProfile(1, 50, 0)) && queue.GetPendingCount() == 0, "profile edit discards old queue");
+    const auto current = manager.GetSession(address);
+    const auto discarded = queue.Counters().lifecycle;
+    Expect(ProfileChangeSucceeded(service.SetPlayerProfile(1, 100, 2)) &&
+           manager.GetSession(address) == current && manager.GetPlayerPacketLoss(1) == 2 &&
+           queue.GetPendingCount() == 1 && queue.Counters().lifecycle == discarded,
+           "loss-only edit preserves queued packets and their session");
+    PacketFixture output;
+    now += 0.09;
+    Expect(!queue.GetNextPacket(packet.packet.source, &output.packet, sizeof(output.bytes)),
+           "retained packet does not arrive early");
+    now += 0.02;
+    Expect(queue.GetNextPacket(packet.packet.source, &output.packet, sizeof(output.bytes)) &&
+           queue.GetPendingCount() == 0 && output.bytes[0] == packet.bytes[0],
+           "retained packet is delivered at its original deadline");
+    queue.LagPacket(&packet.packet, Milliseconds(100), current);
+    Expect(ProfileChangeSucceeded(service.SetPlayerProfile(1, 50, 0)) && queue.GetPendingCount() == 0,
+           "latency edit discards old queue");
     queue.LagPacket(&packet.packet, Milliseconds(100), manager.GetSession(address));
     alwaysOn = true; service.ClearAllPlayerProfiles(); service.ClearAllPlayerProfiles();
     Expect(manager.GetLagCount() == 0 && queue.GetPendingCount() == 0 && queue.GetRetainedBytes() == 0 && enabled, "always-on total reset is idempotent");
@@ -331,19 +353,35 @@ void TestPolicyPreservesUnprofiledAndClearsLoss()
     SyntheticAdapter adapter;
     double now = 1;
     LagSystem queue(&now, &adapter);
-    Resolver resolver; PlayerLagManager manager(&resolver);
+    Resolver resolver; Events events; PlayerLagManager manager(&resolver, &events);
     LagPacketPolicy policy(&manager, &queue, &adapter);
+    activePacketPolicy = &policy;
     PacketFixture packet;
     Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Bypass &&
            policy.HandlePacket(false, &packet.packet).state == PacketDispatchState::Bypass,
            "no profiles preserves original engine path for newdata true and false");
     manager.SetPlayerProfile(1, 0, 100);
+    Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Bypass &&
+           policy.HandlePacket(false, &packet.packet).state == PacketDispatchState::Bypass,
+           "an active profile leaves unrelated packets and empty polls to the engine");
     resolver.TryResolveClientNetAdr(1, &packet.packet.from);
     Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Hold, "100 percent GE holds without division");
     Expect(queue.Counters().requestedLoss == 1 && policy.GetLossStateCount() == 1, "policy counts requested loss");
-    policy.ClearSession(manager.GetSession(packet.packet.from));
-    Expect(policy.GetLossStateCount() == 0, "individual loss state cleanup");
-    policy.HandlePacket(true, &packet.packet);
+    const auto session = manager.GetSession(packet.packet.from);
+    manager.SetPlayerProfile(1, 0, 2);
+    Expect(policy.GetLossStateCount() == 0 && manager.GetSession(packet.packet.from) == session,
+           "loss-only edit resets the loss process without replacing the session");
+    manager.SetPlayerProfile(1, 80, 0);
+    Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Hold,
+           "profiled packet is queued for delivery");
+    PacketFixture unrelated;
+    Expect(policy.HandlePacket(true, &unrelated.packet).state == PacketDispatchState::Bypass &&
+           policy.HandlePacket(false, &packet.packet).state == PacketDispatchState::Bypass,
+           "unprofiled packets and polls before a custom deadline reach the engine");
+    now += 0.09;
+    Expect(policy.HandlePacket(false, &packet.packet).state == PacketDispatchState::Dispatch &&
+           queue.GetPendingCount() == 0,
+           "polls deliver ready custom packets before delegating to the engine");
     policy.ClearPacketLossState(); policy.ClearPacketLossState();
     queue.ClearAll(); manager.ClearAll();
     Expect(policy.GetLossStateCount() == 0 && queue.GetRetainedBytes() == 0 && manager.GetLagCount() == 0,
@@ -358,6 +396,7 @@ void TestPolicyPreservesUnprofiledAndClearsLoss()
     Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Hold, "Bernoulli 100 percent");
     manager.SetPlayerProfile(1, 0, 0);
     Expect(policy.HandlePacket(true, &packet.packet).state == PacketDispatchState::Bypass, "Bernoulli zero preserves engine");
+    activePacketPolicy = nullptr;
     lossMode = CFakeLagPacketLossMode::GilbertElliott;
 }
 bool RejectProtection(void*, size_t, int) { return false; }

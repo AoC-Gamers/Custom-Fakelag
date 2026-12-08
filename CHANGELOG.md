@@ -32,6 +32,11 @@ Consulta la [guía de instalación](README.md#instalación).
 
 ### Corregido
 
+- **Perfiles:** cambiar solo el porcentaje de pérdida conserva los paquetes
+  que ya esperan en cola. El tráfico sin perfil vuelve a pasar por la lógica
+  de recepción original del motor.
+- **Balance:** al cambiar la demora de un jugador, se conserva su último
+  ping base disponible durante una ventana de muestreo.
 - **Diagnóstico.** La consola identifica qué entrada de gamedata impidió cargar
   la extensión, con mensajes para el reloj del motor y la firma del detour.
 - **Balance:** los informes muestran los perfiles efectivos después de que un

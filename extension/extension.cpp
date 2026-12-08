@@ -114,6 +114,7 @@ void CustomFakelag::OnLanPolicyChanged()
 	m_ChangingLanPolicy = false;
 }
 void CustomFakelag::OnSessionInvalidated(SessionId session) { LagDetour_ClearSession(session); }
+void CustomFakelag::OnSessionLossChanged(SessionId session) { LagDetour_ClearPacketLossState(session); }
 void CustomFakelag::OnLevelShutdown() { ResetState(); }
 
 void CustomFakelag::OnClientNetAdrResolutionFailed(int client)
