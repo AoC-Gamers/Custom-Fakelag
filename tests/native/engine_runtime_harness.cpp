@@ -22,6 +22,7 @@ public:
 class ProbeEvents : public IPlayerLagManagerEvents {
 public:
     void OnSessionInvalidated(SessionId session) override { LagDetour_ClearSession(session); }
+    void OnSessionLossChanged(SessionId session) override { LagDetour_ClearPacketLossState(session); }
     void OnClientNetAdrResolutionFailed(int) override {}
     void OnPlayerLagChanged(int, const dumb_netadr_t&, float) override {}
 };

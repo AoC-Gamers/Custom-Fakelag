@@ -41,6 +41,7 @@ private:
 	void ReleaseResources();
 	void OnClientNetAdrResolutionFailed(int client) override;
 	void OnSessionInvalidated(SessionId session) override;
+	void OnSessionLossChanged(SessionId session) override;
 	void OnLevelShutdown();
 	void OnPlayerLagChanged(int client, const dumb_netadr_t& netadr, float lagTime) override;
 	ClientEligibility GetClientEligibility(int client, IGamePlayer** player = nullptr) const override;

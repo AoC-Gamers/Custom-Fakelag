@@ -20,6 +20,9 @@ stock float FakelagClamp(float value, float minValue, float maxValue)
 float	   g_ClientLatencySamples[MAXPLAYERS + 1][FAKELAG_PING_SAMPLE_COUNT];
 int		   g_ClientLatencySampleCount[MAXPLAYERS + 1];
 int		   g_ClientLatencySampleIndex[MAXPLAYERS + 1];
+bool	   g_ClientHasBasePing[MAXPLAYERS + 1];
+float	   g_ClientLastBasePingMs[MAXPLAYERS + 1];
+float	   g_ClientResumePingSamplingAt[MAXPLAYERS + 1];
 
 stock void FakelagCopyRecentLatencySamples(int client, float samples[FAKELAG_PING_SAMPLE_COUNT], int sampleCount)
 {
@@ -160,22 +163,32 @@ stock float FakelagGetClientAveragePingRawMs(int client)
 		return -1.0;
 	}
 
+	if (GetEngineTime() < g_ClientResumePingSamplingAt[client])
+	{
+		return g_ClientLastBasePingMs[client];
+	}
+
 	int sampleCount = g_ClientLatencySampleCount[client];
+	float basePingMs;
 	if (sampleCount <= 0)
 	{
-		return FakelagGetClientBasePingRawMs(client);
+		basePingMs = FakelagGetClientBasePingRawMs(client);
 	}
-
-	int samplesToUse = sampleCount;
-	int windowSize	 = FakelagGetEffectiveSampleWindow();
-	if (samplesToUse > windowSize)
+	else
 	{
-		samplesToUse = windowSize;
+		int windowSize = FakelagGetEffectiveSampleWindow();
+		int samplesToUse = sampleCount < windowSize ? sampleCount : windowSize;
+		float samples[FAKELAG_PING_SAMPLE_COUNT];
+		FakelagCopyRecentLatencySamples(client, samples, samplesToUse);
+		basePingMs = FakelagGetStableLatencyFromSamples(samples, samplesToUse);
 	}
 
-	float samples[FAKELAG_PING_SAMPLE_COUNT];
-	FakelagCopyRecentLatencySamples(client, samples, samplesToUse);
-	return FakelagGetStableLatencyFromSamples(samples, samplesToUse);
+	if (basePingMs >= 0.0)
+	{
+		g_ClientLastBasePingMs[client] = basePingMs;
+		g_ClientHasBasePing[client] = true;
+	}
+	return basePingMs;
 }
 
 stock bool FakelagTryGetClientUpdateRate(int client, int &updateRate)
@@ -350,6 +363,26 @@ stock float FakelagGetClientAveragePingMs(int client)
 	return FakelagEstimateNetGraphPingForClientMs(client, rawPingMs);
 }
 
+stock void FakelagResetLatencyWindow(int client)
+{
+	g_ClientLatencySampleCount[client] = 0;
+	g_ClientLatencySampleIndex[client] = 0;
+}
+
+stock void FakelagDeferLatencySampling(int client)
+{
+	if (g_ClientLatencySampleCount[client] > 0)
+	{
+		FakelagGetClientAveragePingRawMs(client);
+	}
+	FakelagResetLatencyWindow(client);
+	if (g_ClientHasBasePing[client])
+	{
+		// The engine's moving ping average still includes the previous profile.
+		g_ClientResumePingSamplingAt[client] = GetEngineTime() + FakelagGetEffectiveSampleWindow() * FakelagGetSamplingInterval();
+	}
+}
+
 stock void FakelagResetClientLatencySamples(int client)
 {
 	if (client <= 0 || client > MaxClients)
@@ -357,18 +390,15 @@ stock void FakelagResetClientLatencySamples(int client)
 		return;
 	}
 
-	g_ClientLatencySampleCount[client] = 0;
-	g_ClientLatencySampleIndex[client] = 0;
-
-	for (int index = 0; index < FAKELAG_PING_SAMPLE_COUNT; index++)
-	{
-		g_ClientLatencySamples[client][index] = 0.0;
-	}
+	FakelagResetLatencyWindow(client);
+	g_ClientHasBasePing[client] = false;
+	g_ClientLastBasePingMs[client] = 0.0;
+	g_ClientResumePingSamplingAt[client] = 0.0;
 }
 
 stock void FakelagSampleClientLatency(int client)
 {
-	if (!IsHumanInGame(client))
+	if (!IsHumanInGame(client) || GetEngineTime() < g_ClientResumePingSamplingAt[client])
 	{
 		return;
 	}
@@ -391,12 +421,11 @@ stock void FakelagSampleClientLatency(int client)
 
 stock void FakelagStartLatencySampling()
 {
-	FakelagRestartLatencySampling();
-
 	for (int client = 1; client <= MaxClients; client++)
 	{
 		FakelagResetClientLatencySamples(client);
 	}
+	FakelagRestartLatencySampling();
 }
 
 stock void FakelagRestartLatencySampling()
@@ -410,7 +439,7 @@ stock void FakelagRestartLatencySampling()
 	if (!g_Runtime.mapActive) return;
 	for (int client = 1; client <= MaxClients; client++)
 	{
-		FakelagResetClientLatencySamples(client);
+		FakelagResetLatencyWindow(client);
 	}
 	g_LatencySamplingTimer = CreateTimer(FakelagGetSamplingInterval(), FakelagLatencySamplingTimer, _, TIMER_REPEAT | TIMER_FLAG_NO_MAPCHANGE);
 }

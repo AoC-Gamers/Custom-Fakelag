@@ -46,6 +46,7 @@ public:
 	virtual ~IPlayerLagManagerEvents() = default;
 	virtual void OnClientNetAdrResolutionFailed(ClientIndex client) = 0;
 	virtual void OnSessionInvalidated(SessionId session) = 0;
+	virtual void OnSessionLossChanged(SessionId session) = 0;
 	virtual void OnPlayerLagChanged(ClientIndex client, const dumb_netadr_t& netadr, LagMilliseconds lagTime) = 0;
 };
 

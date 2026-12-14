@@ -11,6 +11,11 @@ promedia; con tres se usa la mediana; con cuatro se promedian las dos centrales;
 con cinco se descartan mínimo y máximo y se promedian las restantes.
 Se resta la latencia artificial aplicada y se limita a cero para estimar el
 ping base del balance. Es una estimación, no una medición independiente de RTT.
+Si cambia la demora de un jugador y ya hay una estimación válida, el balance
+conserva ese valor durante una ventana de muestreo. Se reanuda la captura al
+vencer la ventana para evitar restar la demora nueva a muestras que todavía
+reflejan el perfil anterior. Con los valores predeterminados, la ventana dura
+cinco segundos.
 
 Para aproximar la lectura de net_graph cuando existe `cl_updaterate` válido:
 

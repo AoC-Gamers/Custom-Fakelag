@@ -40,7 +40,18 @@ bool PlayerLagManager::SetPlayerProfile(ClientIndex client, LagMilliseconds lag,
         if (entry.first != client && NetAdrHashPolicy_s::matches(entry.second.address, address)) return false;
     }
     auto found = m_Profiles.find(client);
-    if (found != m_Profiles.end()) Invalidate(found->second.session);
+    if (found != m_Profiles.end()) {
+        auto& current = found->second;
+        if (current.lagTime == lag && NetAdrHashPolicy_s::matches(current.address, address)) {
+            if (current.packetLossPercent != loss) {
+                current.packetLossPercent = loss;
+                ++m_Revision;
+                if (m_Events) m_Events->OnSessionLossChanged(current.session);
+            }
+            return true;
+        }
+        Invalidate(current.session);
+    }
     PlayerNetworkProfile profile;
     profile.address = address;
     profile.lagTime = lag;

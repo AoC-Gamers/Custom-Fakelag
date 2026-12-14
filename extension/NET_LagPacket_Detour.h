@@ -5,12 +5,13 @@
 
 // lagManager: A Lag Manager instance to look up player lag times
 // pNetTime: Pointer to the engine "net_time" variable
-bool LagDetour_Init(const PlayerLagManager* lagManager, const double* pNetTime);
+bool LagDetour_Init(const PlayerLagManager* lagManager, const double* pNetTime, const char** reason = nullptr);
 bool LagDetour_Enable();
 bool LagDetour_Disable();
 bool LagDetour_IsEnabled();
 bool LagDetour_Shutdown();
 void LagDetour_ClearPacketLossState();
+void LagDetour_ClearPacketLossState(SessionId session);
 
 #endif // _INCLUDE_CUSTOM_FAKELAG_LAGPACKET_DETOUR_H_
 

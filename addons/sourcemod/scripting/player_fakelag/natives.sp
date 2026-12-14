@@ -127,7 +127,14 @@ public void CFakeLag_OnPlayerProfileChanged(int client, float oldLag, int oldPac
 	}
 	if (oldLag != newLag)
 	{
-		FakelagResetClientLatencySamples(client);
+		if (lanBlocked || reason == CFakeLagChange_Disconnect || !IsHumanInGame(client))
+		{
+			FakelagResetClientLatencySamples(client);
+		}
+		else
+		{
+			FakelagDeferLatencySampling(client);
+		}
 	}
 
 	PlayerNetworkProfile current;

@@ -129,6 +129,9 @@ PacketDispatchResult LagPacketPolicy::HandlePacket(bool newdata, _netpacket_t* p
 	const size_t capacity = m_Adapter->DestinationCapacity(*packet, newdata);
 	if (capacity == 0) return { PacketDispatchState::Bypass };
 	if (newdata) {
+		const auto session = m_LagManager->GetSession(AddressKey(packet->from));
+		if (!session.value) return { PacketDispatchState::Bypass };
+
 		const float lagTime = GetPacketLagMs(*packet);
 		const int packetLossPercent = GetPacketLossPercent(*packet);
 		if (lagTime > 0.0f || packetLossPercent > 0) {
@@ -137,7 +140,7 @@ PacketDispatchResult LagPacketPolicy::HandlePacket(bool newdata, _netpacket_t* p
 
 		const bool shouldDropPacket =
 			GetPacketLossMode() == CFakeLagPacketLossMode::GilbertElliott
-			? ShouldDropPacketGilbertElliott(m_LagManager->GetSession(AddressKey(packet->from)), packetLossPercent)
+			? ShouldDropPacketGilbertElliott(session, packetLossPercent)
 			: ShouldDropPacketBernoulli(packetLossPercent);
 		if (shouldDropPacket) {
 			m_LagSystem->CountRequestedLoss();
@@ -153,8 +156,7 @@ PacketDispatchResult LagPacketPolicy::HandlePacket(bool newdata, _netpacket_t* p
 			return { PacketDispatchState::Dispatch };
 		}
 
-		m_LagSystem->LagPacket(packet, Milliseconds(lagTime),
-			m_LagManager->GetSession(AddressKey(packet->from)));
+		m_LagSystem->LagPacket(packet, Milliseconds(lagTime), session);
 		// Invalid capture and budget saturation drop newest, never fail open.
 
 		if (m_LagSystem->GetNextPacket(packet->source, packet, capacity)) {
@@ -169,5 +171,5 @@ PacketDispatchResult LagPacketPolicy::HandlePacket(bool newdata, _netpacket_t* p
 		return { PacketDispatchState::Dispatch };
 	}
 
-	return { PacketDispatchState::Hold };
+	return { PacketDispatchState::Bypass };
 }

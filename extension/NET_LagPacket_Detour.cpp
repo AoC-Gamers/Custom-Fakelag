@@ -53,12 +53,22 @@ bool RemoveNetLagPacketDetour()
 	return true;
 }
 
-bool LagDetour_Init(const PlayerLagManager* lagManager, const double* pNetTime)
+bool LagDetour_Init(const PlayerLagManager* lagManager, const double* pNetTime, const char** reason)
 {
-	if (!lagManager || !pNetTime) return false;
-	s_LagManager = lagManager;
+	const char* failure = nullptr;
 	void* lagFunction = nullptr;
-	if (!g_pGameConf->GetMemSig("NET_LagPacket", &lagFunction) || !lagFunction) return false;
+	if (!lagManager || !pNetTime)
+		failure = "lag manager or net_time is unavailable";
+	else if (!g_pGameConf->GetMemSig("NET_LagPacket", &lagFunction))
+		failure = "signature is missing from the loaded gamedata";
+	else if (!lagFunction)
+		failure = "configured selector did not match the binary";
+	if (failure) {
+		if (reason)
+			*reason = failure;
+		return false;
+	}
+	s_LagManager = lagManager;
 	if (!s_EngineAdapter.Initialize(lagFunction, pNetTime))
 		g_pSM->LogError(myself, "[custom_fakelag] Packet adapter refused: %s", s_EngineAdapter.Diagnostic());
 	else {
@@ -138,6 +148,11 @@ void LagDetour_ClearPacketLossState()
 	}
 }
 
+void LagDetour_ClearPacketLossState(SessionId session)
+{
+    if (s_LagPacketPolicy) s_LagPacketPolicy->ClearSession(session);
+}
+
 void LagDetour_ClearAll()
 {
     if (s_LagSystem) s_LagSystem->ClearAll();
@@ -146,7 +161,7 @@ void LagDetour_ClearAll()
 void LagDetour_ClearSession(SessionId session)
 {
     if (s_LagSystem) s_LagSystem->ClearSession(session);
-    if (s_LagPacketPolicy) s_LagPacketPolicy->ClearSession(session);
+    LagDetour_ClearPacketLossState(session);
 }
 
 #ifdef CUSTOM_FAKELAG_ENGINE_HARNESS

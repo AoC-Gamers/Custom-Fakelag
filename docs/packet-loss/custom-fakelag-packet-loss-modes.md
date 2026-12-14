@@ -43,7 +43,14 @@ Cambiar `sm_custom_fakelag_loss_mode` o llamar `CFakeLag_SetPacketLossMode`
 resetea perfiles, colas y estado del modelo antes de adoptar el nuevo modo.
 `player_fakelag` puede reconstruir perfiles tras ese cambio de modo, salvo
 cuando los haya descartado la [política LAN](../lan-policy/lan-policy.md).
-Editar/eliminar un perfil, desconectar, resetear o bloquear LAN limpia su estado.
+Si solo cambia el porcentaje de un jugador, se reinicia el estado de pérdida
+de su sesión y se conservan los paquetes ya encolados con su plazo original.
+Cambiar la demora, eliminar el perfil, desconectar, resetear o bloquear LAN
+limpia su cola y su estado de pérdida.
+
+El tráfico de clientes sin perfil sigue la simulación nativa del motor.
+Al consultar un socket, la extensión entrega primero los paquetes propios
+que ya vencieron y delega al motor si no tiene ninguno listo.
 
 Las regresiones usan semillas fijas y 2.000.000 de paquetes por porcentaje,
 incluidos 0, 1, 10, 20, 50, 80, 99 y 100. Evidencia histórica:
