@@ -4,24 +4,23 @@
 #include <cstring>
 
 // Compatibility exception for the independently observed Left4DHooks 1.175
-// entry detour in this exact engine. Disk identity and every other executable
-// byte remain checked by WindowsEngineContract. This does not identify the
+// entry detour. Its location comes from a unique disk signature. Every other executable
+// byte remains checked by WindowsEngineContract. This does not identify the
 // author of arbitrary injected code or make guarantees about hostile plugins.
 namespace WindowsEngineCode {
-constexpr uint32_t FillServerInfoRva = 0x133cb0;
 constexpr size_t EntryDetourBytes = 5;
 constexpr unsigned char FillServerInfoEntry[EntryDetourBytes] = {0x55, 0x8b, 0xec, 0x53, 0x56};
 
 template <typename ExecutableTarget>
 bool MatchesExecutableRange(const unsigned char* loaded, const unsigned char* expected,
                             size_t imageBytes, uint64_t imageBase, size_t rangeRva,
-                            size_t rangeBytes, ExecutableTarget executableTarget)
+                            size_t rangeBytes, size_t slot, ExecutableTarget executableTarget)
 {
     if (!loaded || !expected || !rangeBytes || rangeRva > imageBytes ||
         rangeBytes > imageBytes - rangeRva || imageBase > UINT32_MAX ||
         imageBytes > (uint64_t(1) << 32) - imageBase) return false;
     if (!std::memcmp(loaded + rangeRva, expected + rangeRva, rangeBytes)) return true;
-    const size_t slot = FillServerInfoRva;
+    if (!slot) return false;
     // The five bytes must lie wholly within this executable range. A change
     // in any other section or across a section boundary is never masked.
     if (slot < rangeRva || slot > imageBytes || EntryDetourBytes > imageBytes - slot ||

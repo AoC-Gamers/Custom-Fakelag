@@ -19,11 +19,18 @@ int wmain(int argc, wchar_t** argv)
     HMODULE module = LoadLibraryExW(argv[1], nullptr, DONT_RESOLVE_DLL_REFERENCES);
     if (!module) return 3;
     auto* base = reinterpret_cast<unsigned char*>(module);
-    const void* lag = base + WindowsEngineContract::LagRva;
-    auto* time = reinterpret_cast<double*>(base + WindowsEngineContract::TimeRva);
+    WindowsPacketImage::Image image;
+    WindowsPacketImage::Bindings bindings;
+    const char* error = nullptr;
+    if (!WindowsEngineContract::LoadImage(module, image, bindings, error) || !bindings.fill) {
+        std::cerr << (error ? error : "Missing FillServerInfo fixture") << '\n';
+        return 3;
+    }
+    const void* lag = base + bindings.lag;
+    auto* time = reinterpret_cast<double*>(base + bindings.clock);
     L4D2PacketAdapter adapter;
     Check(!adapter.Initialize(nullptr, time), "unresolved function refused");
-    Check(!adapter.Initialize(base + WindowsEngineContract::LagRva + 1, time), "wrong RVA refused");
+    Check(!adapter.Initialize(base + bindings.lag + 1, time), "wrong RVA refused");
     double foreignTime = 12;
     Check(!adapter.Initialize(lag, &foreignTime), "foreign time refused");
     const bool identified = adapter.Initialize(lag, time); Check(identified, adapter.Diagnostic());
@@ -46,8 +53,8 @@ int wmain(int argc, wchar_t** argv)
     std::cout << "mapped_base=" << static_cast<void*>(base) << " lag=" << lag << " net_time=" << time
               << " packet_size=" << sizeof(netpacket_t) << " packet_alignment=" << alignof(netpacket_t)
               << " reader_size=" << sizeof(bf_read) << '\n';
-    auto** table = reinterpret_cast<netpacket_t**>(base + WindowsEngineContract::TableRva);
-    auto* count = reinterpret_cast<int*>(base + WindowsEngineContract::TableRva + 12);
+    auto** table = reinterpret_cast<netpacket_t**>(base + bindings.table);
+    auto* count = reinterpret_cast<int*>(base + bindings.table + 12);
     const int previousCount = *count; *count = 3;
     netpacket_t packets[3];
     auto* previousTable = *table; *table = packets;
@@ -105,7 +112,7 @@ int wmain(int argc, wchar_t** argv)
     *time = previousTime;
     VirtualFree(buffer, 0, MEM_RELEASE);
     // Alter only this non-executing mapped image, never code in a live server.
-    auto* code = base + WindowsEngineContract::LagRva;
+    auto* code = base + bindings.lag;
     VirtualProtect(code, 1, PAGE_EXECUTE_READWRITE, &oldProtect);
     const unsigned char saved = *code; *code ^= 1;
     Check(!adapter.Initialize(lag, time) && !adapter.IsRuntimeValidated() && *code == (saved ^ 1),
@@ -114,7 +121,7 @@ int wmain(int argc, wchar_t** argv)
     Check(adapter.Initialize(lag, time), "identity retry after isolated patch restored");
     // Simulate the exact independently observed Left4DHooks entry patch in
     // this non-executing image. Do not execute either the DLL or this callback.
-    auto* fillEntry = base + WindowsEngineCode::FillServerInfoRva;
+    auto* fillEntry = base + bindings.fill;
     std::array<unsigned char, WindowsEngineCode::EntryDetourBytes> fillOriginal;
     std::memcpy(fillOriginal.data(), fillEntry, fillOriginal.size());
     auto* callback = static_cast<unsigned char*>(VirtualAlloc(nullptr, 64,
@@ -151,9 +158,9 @@ int wmain(int argc, wchar_t** argv)
             Check(!adapter.Initialize(lag, time), "null loop internal or invalid callback refused");
         }
         std::memcpy(fillEntry, installedJump.data(), installedJump.size());
-        for (uintptr_t rva : {uintptr_t(WindowsEngineCode::FillServerInfoRva - 1),
-                              uintptr_t(WindowsEngineCode::FillServerInfoRva + 5),
-                              uintptr_t(0x1c9d6c), uintptr_t(0x1cd660), uintptr_t(0x290a30)}) {
+        for (uintptr_t rva : {uintptr_t(bindings.fill - 1),
+                              uintptr_t(bindings.fill + 5),
+                              uintptr_t(bindings.lag + 0x1cc), uintptr_t(bindings.receive), uintptr_t(bindings.reader)}) {
             auto* byte = base + rva;
             DWORD protection;
             VirtualProtect(byte, 1, PAGE_EXECUTE_READWRITE, &protection);
