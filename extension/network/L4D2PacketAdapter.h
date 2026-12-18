@@ -1,7 +1,7 @@
 #pragma once
 #include "net_structures.h"
 
-// Both independently identified engines supply full-size receive buffers and
+// Compatible engines supply full-size receive buffers and
 // start the reader AFTER NET_LagPacket. Reader fields are not capture sources.
 // Windows additionally preserves its unprepared stream byte without reading it.
 class L4D2PacketCodec {
@@ -16,7 +16,7 @@ class L4D2PacketAdapter final : public EnginePacketAdapter {
     bool m_Validated = false;
     _netpacket_t** m_PacketTable = nullptr;
     const double* m_NetTime = nullptr;
-    const char* m_Diagnostic = "Engine architecture or identity is unsupported";
+    const char* m_Diagnostic = "Packet adapter not initialized";
     bool IsEnginePacket(const _netpacket_t& packet) const;
 public:
     bool Initialize(const void* lagFunction, const double* netTime);

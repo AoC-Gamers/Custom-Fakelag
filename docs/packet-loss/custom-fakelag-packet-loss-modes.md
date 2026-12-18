@@ -55,5 +55,4 @@ que ya vencieron y delega al motor si no tiene ninguno listo.
 Las regresiones usan semillas fijas y 2.000.000 de paquetes por porcentaje,
 incluidos 0, 1, 10, 20, 50, 80, 99 y 100. Evidencia histórica:
 [seguridad](../testing/README.md); estado actual:
-[matriz de validación](../testing/validation.md). Los modelos no habilitan identidades
-nuevas del motor ni eluden la restricción LAN.
+[matriz de validación](../testing/validation.md). Los modelos respetan la validación del motor y la restricción LAN.

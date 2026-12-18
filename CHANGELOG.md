@@ -19,10 +19,10 @@ Consulta la [guía de instalación](README.md#instalación).
 - **Política LAN:** `sv_lan 1` bloquea perfiles nuevos y limpia perfiles, colas,
   persistencia y votos pendientes. Volver a `sv_lan 0` no restaura perfiles.
   `sm_custom_fakelag_allow_lan 1` habilita una excepción explícita para pruebas.
-- **Compatibilidad:** la extensión admite las identidades verificadas del motor
-  L4D2 2.2.4.3 x86 en Linux y Windows. En Linux admite también el build de Steam
-  26770943. En Windows admite carga y recarga con Left4DHooks activo para el
-  motor comprobado.
+- **Compatibilidad.** Linux y Windows x86 validan las funciones de recepción,
+  la capacidad del búfer y la reconstrucción del lector. Se retiran las
+  restricciones por identificador de compilación y SHA-256 del motor.
+  Windows localiza la entrada de Left4DHooks por firma.
 - **Distribución:** los binarios usan `custom_fakelag.ext.2.l4d2.so` y
   `custom_fakelag.ext.2.l4d2.dll`. Los ZIP de canal usan el nombre
   `custom-fakelag-<canal>-<plataforma>.zip`. Actualiza los enlaces de descarga y

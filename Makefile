@@ -34,7 +34,7 @@ help:
 		'  sonar-build sonar-cppcheck sonar (explicit local analysis)' \
 		'  sonar-tooling-test coverage-tooling-test test-coverage test-python-coverage' \
 		'  deps-sonar deps-test-coverage (explicit tool preparation)' \
-		'  test-python test-consumers test-linux-engine test-diagnostic-linux test-diagnostic-windows' \
+		'  test-python test-consumers test-linux-engine test-windows-engine test-diagnostic-linux test-diagnostic-windows' \
 		'  test-sdk-windows test-collection-windows validate-artifact-linux validate-artifact-windows' \
 		'  make help                  Show this help message' \
 		'  make deps-smx              Fetch SourceMod package deps for plugin compilation' \
@@ -94,7 +94,18 @@ test-exts-linux:
 .PHONY: test-linux-engine
 test-linux-engine:
 	@test -n "$(ENGINE_MODULE)" || { echo 'Set ENGINE_MODULE to an engine_srv.so to verify' >&2; exit 2; }
-	$(PYTHON) "$(ROOT_DIR)/tests/python/verify_linux_engine.py" "$(ENGINE_MODULE)"
+	@mkdir -p "$(ROOT_DIR)/.build"
+	@set -eu; check=$$(mktemp -d "$(ROOT_DIR)/.build/elf.XXXXXXXX"); \
+	  $(CXX) -std=c++14 -fPIC -shared -Wall -Wextra -Werror tests/native/linux_packet_code.cpp -o "$$check/contract.so"; \
+	  $(PYTHON) "$(ROOT_DIR)/tests/python/verify_linux_engine.py" "$(ENGINE_MODULE)" "$$check/contract.so"
+
+.PHONY: test-windows-engine
+test-windows-engine:
+	@test -n "$(ENGINE_MODULE)" || { echo 'Set ENGINE_MODULE to an engine.dll to verify' >&2; exit 2; }
+	@mkdir -p "$(ROOT_DIR)/.build"
+	@set -eu; check=$$(mktemp -d "$(ROOT_DIR)/.build/pe.XXXXXXXX"); \
+	  $(CXX) -std=c++14 -Wall -Wextra -Werror $(CONTRACT_FLAGS) tests/native/windows_packet_image.cpp -o "$$check/contract"; \
+	  "$$check/contract" "$(ENGINE_MODULE)"
 
 test-exts-windows:
 	pwsh -File "$(ROOT_DIR)/scripts/ci/run-windows-tests.ps1"

@@ -6,6 +6,8 @@
 #include <limits>
 #include <functional>
 #include "../../extension/network/WindowsCodeCompatibility.h"
+#include "../../extension/network/LinuxPacketCode.h"
+#include "../../extension/network/WindowsPacketImage.h"
 #include "../../extension/network/LanPolicy.h"
 #include "../../extension/cdetour/MemoryProtection.h"
 #include "../../extension/cdetour/MemoryPatch.h"
@@ -465,11 +467,53 @@ void TestLossModel()
     Expect(!GilbertElliottDrop(bad, 20, 0), "exit delivers");
     Expect(!GilbertElliottDrop(bad, 0, 0) && !bad, "zero clears loss state");
 }
+void TestPacketContractBounds()
+{
+    const unsigned char call[] = {0xe8, 0xfb, 0x0f, 0, 0};
+    PacketCode::Code instruction{call, sizeof(call), 0x1000};
+    Expect(instruction.Calls(0, 0x2000), "relative call in packet code");
+    instruction.address += 0x100;
+    Expect(instruction.Calls(0, 0x2100) && !instruction.Calls(0, 0x2000), "call target tracks relocation");
+    instruction.size--;
+    Expect(!instruction.Calls(0, 0x2100) && !instruction.Word(SIZE_MAX, 0), "short operand rejected");
+    Expect(PacketCode::CheckLinux(instruction, {}, {}, {}, {}, {}, 0x5000, 0x6000) != nullptr,
+           "missing Linux packet evidence rejected");
+    Expect(PacketCode::CheckLinux({}, {}, {}, {}, {}, {}, 0x5000, 0x5004) != nullptr,
+           "overlapping Linux clock and table rejected");
+
+    using namespace WindowsPacketImage;
+    Image image;
+    Expect(!image.Map(Bytes(63), 0), "truncated PE header refused");
+    image.data.resize(0x3000);
+    image.headers = 0x200;
+    image.text = 0x1000;
+    image.textSize = 0x100;
+    std::memcpy(image.data.data() + 0x1010, call, sizeof(call));
+    Expect(image.Unique("\xe8\xfb\x0f") == 0x1010, "unique packet marker");
+    std::memcpy(image.data.data() + 0x1020, call, sizeof(call));
+    Expect(!image.Unique("\xe8\xfb\x0f"), "ambiguous packet marker rejected");
+    Expect(!image.Target(0x10fe), "truncated PE call rejected");
+    auto put = [&](size_t offset, uint32_t value) {
+        std::memcpy(image.data.data() + offset, &value, sizeof(value));
+    };
+    put(0x2000, 0x1000);
+    put(0x2004, 12);
+    put(0x2008, 0x3011);
+    Expect(image.Relocate(0x2000, 12, 0x10) && image.Target(0x1010) == 0x2020, "PE32 HIGHLOW adjustment");
+    put(0x2008, 0x4011);
+    Expect(!image.Relocate(0x2000, 12, 0), "wrong relocation type rejected");
+    put(0x2008, 0x3000);
+    put(0x2000, 0x2000);
+    Expect(!image.Relocate(0x2000, 12, 0), "self-modifying relocation table refused");
+    put(0x2004, 0);
+    Expect(!image.Relocate(0x2000, 12, 0), "empty relocation block refused");
+}
+
 void TestWindowsLoadedCodeCompatibility()
 {
     using namespace WindowsEngineCode;
     const uint64_t base = 0x10000000;
-    const size_t slot = FillServerInfoRva;
+    const size_t slot = 0x133cb0;
     const size_t imageSize = 0x300000;
     const size_t rangeStart = 0x1000, rangeLength = imageSize - rangeStart;
     std::vector<unsigned char> expected(imageSize, 0xcc);
@@ -479,7 +523,7 @@ void TestWindowsLoadedCodeCompatibility()
     int targetChecks = 0;
     auto compare = [&](bool executable = true) {
         return MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base,
-            rangeStart, rangeLength, [&](uint32_t target) {
+            rangeStart, rangeLength, slot, [&](uint32_t target) {
                 ++targetChecks;
                 return executable && target == externalTarget;
             });
@@ -492,6 +536,8 @@ void TestWindowsLoadedCodeCompatibility()
     };
     Expect(compare() && targetChecks == 0, "unchanged engine stays exact, without querying detour targets");
     jumpTo(externalTarget);
+    Expect(!MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base,
+        rangeStart, rangeLength, 0, [](uint32_t) { return true; }), "missing FillServerInfo signature forbids exception");
     Expect(compare() && compare(), "known FillServerInfo entry detour permits initialization and reload");
     Expect(!compare(false), "unreadable or non-executable detour destination rejected");
     loaded[slot] = 0x90;
@@ -506,7 +552,7 @@ void TestWindowsLoadedCodeCompatibility()
     }
     jumpTo(0xf0000000);
     Expect(MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base,
-        rangeStart, rangeLength, [](uint32_t target) { return target == 0xf0000000; }),
+        rangeStart, rangeLength, slot, [](uint32_t target) { return target == 0xf0000000; }),
         "i386 rel32 wrapping is decoded correctly under ASLR");
     jumpTo(0);
     Expect(!compare(), "null detour destination rejected");
@@ -519,14 +565,15 @@ void TestWindowsLoadedCodeCompatibility()
     expected[slot] ^= 1; loaded = expected; loaded[slot + 3] ^= 1;
     Expect(!compare(), "an opcode other than E9 cannot use the exception");
     jumpTo(externalTarget);
-    Expect(!MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base, slot + 1, 4,
+    Expect(!MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base, slot + 1, 4, slot,
                                   [](uint32_t) { return true; }), "partial exception at section boundary rejected");
-    Expect(!MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base, imageSize, 1,
+    Expect(!MatchesExecutableRange(loaded.data(), expected.data(), imageSize, base, imageSize, 1, slot,
                                   [](uint32_t) { return true; }), "out-of-image executable range rejected");
 }
 
 int main()
 {
+    TestPacketContractBounds();
     TestWindowsLoadedCodeCompatibility();
     TestQueueOwnershipAndOrdering(); TestVerifiedEngineCodec(); TestRestoreFailureAndLimits(); TestProfilesResetReconnectAndFailures(); TestLanPolicy(); TestPolicyPreservesUnprofiledAndClearsLoss(); TestHookRemovalFailures(); TestMemoryProtectionFailures(); TestLossModel();
     if (failures) { std::cerr << failures << " failures\n"; return 1; }

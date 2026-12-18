@@ -1,11 +1,33 @@
 # Referencias SDK y runtime
 
-El adaptador Linux x86 admite dos identidades exactas de motor dedicado.
-Windows tiene un adaptador PE32 para una identidad exacta, comprobado en SRCDS
-Windows con UDP y un cliente Steam real. Otros módulos se rechazan.
-Véase [validación Windows](../testing/windows-engine-validation.md). No hay una ConVar que salte esta comprobación.
+## Validación al cargar
 
-## Identidad del motor soportado
+Linux y Windows x86 habilitan los perfiles cuando el motor cumple las
+comprobaciones de la ABI de paquetes. Los identificadores y hashes de las
+muestras sirven para reproducir las pruebas. No se usan para autorizar el motor.
+
+- **Linux.** Se resuelven con SourceMod ocho símbolos de `engine_srv.so`,
+  incluidos los símbolos locales. Se contrastan las direcciones de gamedata,
+  los segmentos de código y datos, los campos del paquete, las llamadas de
+  recepción y la reconstrucción del lector. El adaptador obtiene la tabla
+  directamente de `_ZL11net_packets`.
+- **Windows.** Se verifica la estructura PE32 de `engine.dll` y se aplican las
+  reubicaciones en una copia. Las funciones de paquetes se localizan por sus
+  instrucciones y llamadas. Dos referencias deben coincidir para el reloj y
+  para la tabla del vector. Se comparan cabeceras, permisos y código cargado
+  con la imagen reubicada, con la excepción acotada de
+  [FillServerInfo](windows-load-order.md).
+- **Ambos.** El reloj debe ser finito. Se comprueban la disposición del SDK,
+  la capacidad de recepción, los caminos de datos nuevos y en cola y la llamada
+  al lector. El adaptador solo trabaja con entradas de la tabla nativa.
+
+Las comprobaciones de instrucciones son conservadoras. Una recompilación puede
+cambiar el código generado y exigir revisar las secuencias aunque la interfaz
+externa sea idéntica. Las comprobaciones cubren los puntos indicados, sin
+garantizar toda la semántica del motor. Ante un rechazo, revisar
+[las firmas y el diagnóstico](gamedata.md) y repetir las pruebas en servidor.
+
+## Referencias históricas de Linux
 
 Los builds Linux `23990100` y `26770943` comparten versión de juego `2.2.4.3`.
 Para `26770943`, la comparación de las rutinas de recepción y de sus datos
@@ -13,8 +35,8 @@ referenciados conservó el layout, la asignación del buffer y la reconstrucció
 del lector. El adaptador usa un RVA distinto para `NET_LagPacket`. El puntero a
 la tabla y el reloj conservan sus RVAs.
 
-Se pueden verificar el SHA-256 y los símbolos de ambos módulos con
-`make test-linux-engine ENGINE_MODULE=/ruta/al/engine_srv.so`.
+Para probar el contrato actual sobre un archivo, consulta la
+[guía de validación](../testing/README.md).
 
 ### Evidencia del build 23990100
 
@@ -26,14 +48,7 @@ Se pueden verificar el SHA-256 y los símbolos de ambos módulos con
 - Procedencia: módulo del servidor dedicado identificado.
 - Manifiesto con símbolos, offsets y capacidad (evidencia histórica).
 
-El adaptador verifica en runtime ELF32/EM_386, build ID, dirección efectiva de
-`NET_LagPacket`, dirección efectiva de `net_time` y representación del SDK.
-Después restringe captura/restauración a entradas de la tabla nativa
-`net_packets`, sockets 0–2 y buffers alineados. Un destino ajeno a esa tabla tiene
-capacidad cero y se delega al motor original. El manifiesto registra SHA-256 para
-la auditoría offline; la comprobación dentro del proceso utiliza el build ID y
-las direcciones verificadas, no una certificación criptográfica contra módulos
-hostiles que falsifiquen su identidad.
+Un destino ajeno a la tabla tiene capacidad cero y se delega al motor original.
 
 ## Contrato observado en el binario
 
@@ -96,25 +111,18 @@ inicial, pero tiene direcciones distintas y no sustituye al binario local
 identificado. Sus tipos de Ghidra no son autoridad automática. Las netprops son
 SendTables y no describen el layout de paquetes.
 
-El engine.dll PE32 de Steam cliente y el del servidor dedicado descargado son
-idénticos: SHA `8a6d468059394bf4cfce32f11dcba12ef45de88da1373084d5a2916d0bf7ba86`.
+## Referencia histórica de Windows
+
+Los archivos `engine.dll` del cliente y del servidor dedicado analizados en la
+prueba original compartían el SHA-256
+`8a6d468059394bf4cfce32f11dcba12ef45de88da1373084d5a2916d0bf7ba86`.
 Procedencia dedicada: app 222860, depot 222862, manifest 3949057889917418048,
 build 23990100, versión 2.2.4.3/build 10097. Se comprobó el módulo realmente cargado,
 sus direcciones y la extensión instalada; 32 casos UDP y 17 API con cliente real.
-El adaptador verifica SHA del archivo propietario, código cargado con ASLR,
-direcciones, regiones y SDK. Firmas Windows únicas: gamedata no cambió.
-Manifiesto Windows (evidencia histórica),
-evidencia runtime (evidencia histórica) y
-[validación y límites](../testing/windows-engine-validation.md).
+Consulta la [validación histórica y sus límites](../testing/windows-engine-validation.md).
 La investigación posterior reprodujo el fallo tras mapa/desconexión con LAN 1
 también en vanilla; LAN 0 cerró correctamente en los ensayos comparativos. Los
-antiguos c0000409 siguen sin atribución completa; véase [validación](../testing/validation.md). La validación permite ahora el detour E9 de cinco
-bytes de Left4DHooks en FillServerInfo sin exigir su descarga: el resto del código,
-la identidad de disco y el contrato de paquetes siguen exactos.
-[Política, regresiones y repetición de aceptación](windows-load-order.md).
-
-Para admitir otro módulo se debe registrar su identidad, verificar callers,
-capacidad y lector, extender explícitamente el adaptador y repetir pruebas.
-Cambiar únicamente `IsRuntimeValidated()` a true sigue siendo incorrecto.
+antiguos c0000409 siguen sin atribución completa; véase [validación](../testing/validation.md). Para repetir la validación de la convivencia con Left4DHooks, consulta
+[orden de carga](windows-load-order.md).
 
 Matriz vigente y evidencia por revisión: [validation.md](../testing/validation.md).

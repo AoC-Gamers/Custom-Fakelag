@@ -13,7 +13,7 @@
 Las ramas y latest son móviles; la caché no fija sus revisiones. No se afirma
 reproducibilidad binaria. Una actualización se realiza mediante deps-* y exige
 recompilar consumidores; no actualiza bibliotecas del servidor.
-Las identidades exactas de engine soportadas permanecen en los fixtures y código.
+Los fixtures conservan las identidades de referencia. La activación depende del [contrato del motor](../engine/sdk-runtime-references.md).
 
 Revisiones observadas y hashes de snapshots: scripts/deps/resolved-baseline.json.
 Son procedencia de esta migración; no fijan futuras descargas de ramas móviles.
