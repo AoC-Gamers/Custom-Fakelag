@@ -94,7 +94,10 @@ test-exts-linux:
 .PHONY: test-linux-engine
 test-linux-engine:
 	@test -n "$(ENGINE_MODULE)" || { echo 'Set ENGINE_MODULE to an engine_srv.so to verify' >&2; exit 2; }
-	$(PYTHON) "$(ROOT_DIR)/tests/python/verify_linux_engine.py" "$(ENGINE_MODULE)"
+	@mkdir -p "$(ROOT_DIR)/.build"
+	@set -eu; check=$$(mktemp -d "$(ROOT_DIR)/.build/elf.XXXXXXXX"); \
+	  $(CXX) -std=c++14 -fPIC -shared -Wall -Wextra -Werror tests/native/linux_packet_code.cpp -o "$$check/contract.so"; \
+	  $(PYTHON) "$(ROOT_DIR)/tests/python/verify_linux_engine.py" "$(ENGINE_MODULE)" "$$check/contract.so"
 
 test-exts-windows:
 	pwsh -File "$(ROOT_DIR)/scripts/ci/run-windows-tests.ps1"
