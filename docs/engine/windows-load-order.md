@@ -1,19 +1,20 @@
 # Carga de Custom-Fakelag con Left4DHooks activo
 
-La validación Windows admite ahora el detour de entrada observado de Left4DHooks
-1.175 en `CBaseServer::FillServerInfo`, para el mismo `engine.dll` PE32 identificado
-por SHA-256 `8a6d468059394bf4cfce32f11dcba12ef45de88da1373084d5a2916d0bf7ba86`.
-No requiere descargar Left4DHooks para inicializar o reinicializar el adaptador.
+El adaptador busca una coincidencia única de la firma de
+`CBaseServer::FillServerInfo` en el código original de `engine.dll`. Si falta
+o es ambigua, exige una coincidencia completa del código ejecutable. La
+excepción permite cargar con Left4DHooks 1.175 activo cuando se cumplen las
+condiciones siguientes.
 
 ## Qué se admite y qué sigue comprobándose
 
-La entrega Windows registró una única diferencia de cinco bytes en RVA `0x133cb0`:
+La entrega histórica de Windows registró una única diferencia de cinco bytes en RVA `0x133cb0`:
 original `55 8b ec 53 56`, parche observado `e9 55 c3 ac ff`. La firma del proveedor
 identifica ese sitio como `CBaseServer::FillServerInfo`, fuera del contrato de
 paquetes. El desplazamiento del salto cambia con ASLR y la asignación de DHooks;
 no se compara contra la dirección particular de aquella sesión.
 
-`WindowsCodeCompatibility.h` acepta exclusivamente, en ese sitio y con el
+`WindowsCodeCompatibility.h` acepta exclusivamente, en la entrada localizada y con el
 original esperado, un salto i386 `E9 rel32` de cinco bytes. Su destino debe ser
 externo a la imagen del motor y estar en memoria comprometida, legible y
 ejecutable, comprobada por `VirtualQuery`. Se rechazan saltos nulos, bucles y
@@ -24,9 +25,8 @@ El resto de cada sección ejecutable sigue coincidiendo byte a byte con la image
 identificada y reubicada. Eso incluye el sexto byte de FillServerInfo y todos los
 bytes del hook, callers de recepción, preparación del lector y operando net_time.
 No hay una exclusión de páginas, una máscara genérica de saltos ni una ConVar para
-omitir checks. El SHA-256 del archivo, arquitectura, cabeceras/ASLR, propiedad y
-RVA de las direcciones, reloj, tabla y capacidad del buffer siguen comprobándose.
-Los motores desconocidos y otras modificaciones siguen rechazándose.
+omitir comprobaciones. Se verifica la estructura PE32, la propiedad y los
+permisos de las regiones, el reloj, la tabla y la capacidad del búfer.
 
 Esto reconoce un sitio y una forma de parche compatibles; no acredita la autoría
 de código inyectado ni protege contra plugins hostiles que modifiquen el proceso.

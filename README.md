@@ -7,10 +7,10 @@ votaciones y persistencia temporal. Deriva de
 
 ## Estado actual
 
-- Motores admitidos: L4D2 2.2.4.3 x86, Linux y Windows, únicamente las
-  [identidades verificadas](docs/engine/sdk-runtime-references.md). Una firma encontrada
-  no basta para habilitar otro binario.
-- Carga y recarga con Left4DHooks activo comprobadas en Windows para ese motor.
+- L4D2 x86 en Linux y Windows. Antes de activar perfiles, la extensión
+  [comprueba la compatibilidad del motor](docs/engine/sdk-runtime-references.md)
+  con la estructura, la capacidad y la lectura de los paquetes.
+- Windows conserva la excepción para la entrada de `FillServerInfo` con Left4DHooks.
 - Con `sv_lan 1` se bloquea fakelag y se limpian perfiles, colas y pérdida.
   La excepción `sm_custom_fakelag_allow_lan 1` permite pruebas explícitas.
   Volver a LAN 0 no recupera perfiles ni persistencia del plugin.
@@ -47,8 +47,9 @@ El nombre lógico de carga y los includes públicos permanecen iguales.
 Comprueba en la consola del servidor que `sm exts list` muestre la extensión y
 `sm plugins list` muestre `player_fakelag`. Si la instalación falla, restaura
 el conjunto anterior de archivos desde tu respaldo. La copia de `addons/` puede
-sobrescribir recursos propios modificados. El motor debe corresponder a las
-[identidades verificadas de L4D2 2.2.4.3 x86](docs/engine/sdk-runtime-references.md).
+sobrescribir recursos propios modificados. Busca `Packet adapter accepted` en el log de SourceMod.
+Si aparece `Packet adapter refused`, la extensión puede figurar como cargada
+sin permitir activar perfiles. Consulta el [diagnóstico del motor](docs/engine/gamedata.md).
 Las versiones actuales conservan el sufijo de juego en los binarios y bloquean
 fakelag con `sv_lan 1` salvo que se habilite la excepción de pruebas.
 

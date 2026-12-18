@@ -249,7 +249,7 @@ bool CustomFakelag::SDK_OnLoad(char* error, size_t maxlen, bool late)
 	sharesys->RegisterLibrary(myself, "custom_fakelag");
 	playerhelpers->AddClientListener(this);
 	SH_ADD_HOOK(IServerGameDLL, LevelShutdown, gamedll, SH_MEMBER(this, &CustomFakelag::OnLevelShutdown), false);
-	g_pSM->LogMessage(myself, "[custom_fakelag] Packet adapter initialized; unsupported engine identities will reject profile activation.");
+	g_pSM->LogMessage(myself, "[custom_fakelag] Profile activation requires a verified packet ABI.");
 	m_Loaded = true;
 	g_pCVar->InstallGlobalChangeCallback(LanPolicyChanged);
 	g_pSM->AddGameFrameHook(LanPolicyFrame);
