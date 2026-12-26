@@ -44,3 +44,13 @@ organización de GitHub Actions con acceso a este repositorio. Los jobs
 etiqueta con dependencias, compilación y empaquetado nativos. Si el valor falta
 o contiene solo espacios, el job de validación falla antes del build. La
 etiqueta también distingue las cachés de dependencias nativas.
+
+## Caché local de SourceMod en Linux
+
+`make deps-smx` comparte los paquetes por SHA-256 en
+`${XDG_CACHE_HOME:-$HOME/.cache}/sourcemod`.
+Cada preparación consulta el origen de la rama móvil. Si el servidor confirma el ETag y el SHA-256 local coincide, se reutiliza la descarga. Cada proyecto recibe una copia privada de los compiladores y los includes en la ruta habitual.
+
+Para cambiar de ubicación, define `SMX_CACHE_DIR` con una ruta absoluta
+externa al proyecto. Usa `make deps-smx SMX_CACHE_DIR=off` para seguir
+el flujo anterior. La caché local no participa en CI.
