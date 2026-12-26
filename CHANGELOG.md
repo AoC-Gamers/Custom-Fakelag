@@ -52,6 +52,8 @@ Consulta la [guía de instalación](README.md#instalación).
 
 ### Desarrollo
 
+- En Linux local, `make deps-smx` reutiliza paquetes de SourceMod de la caché compartida si el servidor confirma el ETag y el SHA-256 local coincide. Cada proyecto conserva su propia copia de los compiladores y los includes.
+
 - **Compilación:** Make ofrece las mismas fases de compilación, pruebas y
   empaquetado en local y en CI.
 - **Sonar:** análisis C/C++ y cobertura mediante Make, fuera de CI. Si guardas el
